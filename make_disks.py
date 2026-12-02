@@ -161,6 +161,68 @@ def relative_uv_intensity(
     )
 
 
+def disk_host_fuv_flux_G0(
+    stars,
+    disk_hosts,
+    minimum_separation=100 | units.au,
+):
+    """
+    Physical external FUV flux (in G0) at each disk host.
+
+    Uses the SeBa-based FUV luminosities stored as the `L_fuv`
+    attribute on every snapshot by cluster_tools.evolve_cluster
+    (blackbody 6-13.6 eV band, stars >= 8 Msun).
+
+    F_i = sum_j L_fuv,j / (4 pi d_ij^2), with d_ij >= minimum_separation,
+    divided by G0 = 1.6e-3 erg s^-1 cm^-2 (Habing field).
+
+    Hosts are matched to snapshot stars by AMUSE particle key,
+    so the result is ordered like `disk_hosts`.
+    """
+    from cluster_tools import G0
+
+    if not hasattr(stars, "L_fuv"):
+        raise ValueError(
+            "Snapshot has no L_fuv attribute; produce snapshots with "
+            "cluster_tools.evolve_cluster (Ph4 + SeBa)."
+        )
+
+    key_to_index = {
+        int(key): i for i, key in enumerate(np.asarray(stars.key))
+    }
+    host_indices = np.array([
+        key_to_index[int(key)] for key in np.asarray(disk_hosts.key)
+    ])
+
+    l_fuv_lsun = stars.L_fuv.value_in(units.LSun)
+    source_indices = np.flatnonzero(l_fuv_lsun > 0)
+    if len(source_indices) == 0:
+        return np.zeros(len(disk_hosts))
+
+    position_cm = np.column_stack([
+        stars.x.value_in(units.cm),
+        stars.y.value_in(units.cm),
+        stars.z.value_in(units.cm),
+    ])
+    differences = (
+        position_cm[host_indices][:, None, :]
+        - position_cm[source_indices][None, :, :]
+    )
+    distance_squared = np.maximum(
+        np.sum(differences**2, axis=2),
+        minimum_separation.value_in(units.cm)**2,
+    )
+
+    l_fuv_erg_s = (
+        stars.L_fuv[source_indices].value_in(units.erg / units.s)
+    )
+    flux_cgs = np.sum(
+        l_fuv_erg_s[None, :] / (4 * np.pi * distance_squared),
+        axis=1,
+    )
+    return flux_cgs / G0.value_in(units.erg / units.s / units.cm**2)
+
+
 # ============================================================
 # 3. Create a physical disk in AMUSE VADER
 # ============================================================
@@ -448,13 +510,22 @@ def evolve_disk_population(
     n_cells=200,
     alpha=0.005,
     max_hosts=None,
+    irradiation="proxy",
 ):
     """
     Evolve disk hosts using AMUSE VADER.
 
     Ph4 snapshots provide stellar positions.
-    The irradiation proxy determines an illustrative
+    The irradiation determines an illustrative
     wind rate between consecutive snapshots.
+
+    irradiation selects what drives the wind:
+      "proxy" - dimensionless mass-weighted proxy
+                (relative_uv_intensity); reference_intensity
+                is in the same dimensionless units.
+      "G0"    - physical FUV flux in G0 from the SeBa
+                luminosities (disk_host_fuv_flux_G0);
+                reference_intensity is then in G0.
 
     reference_wind_rate is in Msun/year.
 
@@ -483,8 +554,15 @@ def evolve_disk_population(
         raise ValueError("Snapshot times must increase")
 
     # Precompute irradiation from the AMUSE snapshots.
+    if irradiation == "proxy":
+        irradiation_function = relative_uv_intensity
+    elif irradiation == "G0":
+        irradiation_function = disk_host_fuv_flux_G0
+    else:
+        raise ValueError('irradiation must be "proxy" or "G0"')
+
     intensities = np.array([
-        relative_uv_intensity(stars, disk_hosts)
+        irradiation_function(stars, disk_hosts)
         for _, stars in snapshots
     ])
 
@@ -593,6 +671,7 @@ def evolve_disk_population(
         "wind_loss_msun": wind_history,
         "remaining_fraction": mass_history / initial_mass[None, :],
         "relative_uv_intensity": intensities,
+        "irradiation": irradiation,
         "initial_mass_msun": initial_mass,
     }
 
