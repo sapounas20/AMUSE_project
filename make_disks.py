@@ -261,6 +261,17 @@ def initialize_vader_disk(
         vader.parameters.initial_timestep = 0.01 | units.yr
         vader.parameters.mass_source_function = False
 
+        # Boundary conditions. VADER's default (type 1 = fixed mass
+        # flux, 0 g/s at both edges) is a closed box: gas spreads but
+        # never accretes onto the star, so the disk mass stays exactly
+        # constant. Use a zero-torque inner boundary (type 3) so gas
+        # can flow onto the star; keep the outer edge closed, since
+        # external photoevaporation is applied separately.
+        vader.parameters.inner_pressure_boundary_type = 3
+        vader.parameters.inner_pressure_boundary_torque = (
+            0 | units.g * units.cm**2 / units.s**2
+        )
+
         r_au = vader.grid.r.value_in(units.au)
         area = vader.grid.area.value_in(units.au**2)
 
