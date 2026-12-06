@@ -1,5 +1,7 @@
 __pycache__/
 /data/*
+/FRIEDgrid/*
 !/data/.gitkeep
+!/FRIEDgrid/.gitkeep
 
 .png
