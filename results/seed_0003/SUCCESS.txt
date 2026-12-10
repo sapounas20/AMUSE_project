@@ -1,0 +1,2 @@
+Seed: 3
+Runtime: 3928.92 seconds

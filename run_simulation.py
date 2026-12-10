@@ -6,7 +6,7 @@ PROJECT_DIR = Path(__file__).resolve().parent
 NOTEBOOK = PROJECT_DIR / "Simulation.ipynb"
 RESULTS_DIR = PROJECT_DIR / "results"
 
-SEEDS = range(1, 11)
+SEEDS = range(7, 11)
 
 for seed in SEEDS:
 
@@ -34,7 +34,7 @@ for seed in SEEDS:
                 "SEED": seed,
                 "RUN_PH4": True,
                 "RUN_DISKS": True,
-                "MAX_HOSTS": 10,
+                "MAX_HOSTS": 330,
                 "N_SNAP": 20,
                 "RUN_TESTS": False
             },
